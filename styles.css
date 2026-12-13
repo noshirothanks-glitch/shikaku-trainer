@@ -110,3 +110,25 @@ input[type=range]{width:100%}
 .score{font-size:46px;font-weight:800}
 hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 a{color:var(--pri)}
+
+/* ガイド */
+.guide-btn{border:1px solid var(--line);background:var(--card);border-radius:10px;width:38px;height:38px;font-size:18px;margin-left:8px}
+details.guide{padding:0}
+details.guide summary{list-style:none;padding:14px;font-weight:700;font-size:15px;cursor:pointer;display:flex;justify-content:space-between}
+details.guide summary::-webkit-details-marker{display:none}
+details.guide summary::after{content:'＋';color:var(--sub)}
+details.guide[open] summary::after{content:'－'}
+.g-body{padding:0 14px 14px;font-size:14px;line-height:1.75}
+.g-body p{margin:8px 0}
+.g-steps{padding-left:20px;margin:6px 0}
+.g-steps li{margin-bottom:10px}
+.g-table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+.g-table th,.g-table td{border-top:1px solid var(--line);padding:8px 6px;vertical-align:top;text-align:left}
+.g-table th{width:30%;white-space:nowrap;font-weight:700}
+.g-table.center th,.g-table.center td{text-align:center;width:auto}
+.g-table th.ok{color:var(--ok)} .g-table th.ng{color:var(--ng)}
+.g-curve{display:flex;align-items:center;justify-content:space-between;gap:4px;background:var(--soft);border-radius:12px;padding:10px;margin:8px 0;text-align:center;font-size:12px}
+.g-curve span{display:block;color:var(--sub);font-size:11px}
+.g-phase{border-left:4px solid var(--pri);padding:4px 0 4px 10px;margin:10px 0}
+.g-phase span{float:right;font-size:12px;color:var(--sub)}
+.g-phase p{margin:4px 0 0;font-size:13px}

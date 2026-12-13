@@ -1,7 +1,7 @@
 'use strict';
 /* DX資格トレーナー — 忘却曲線(FSRS)にもとづく復習アプリ。データはこの端末内だけに保存する。 */
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const LS_KEY = 'shikaku-trainer-v1';
 const DAY = 86400000;
 const ROLLOVER_H = 4; // 朝4時で日付を切り替える
@@ -156,6 +156,7 @@ function render() {
   updateBadge();
   const v = $('#view');
   if (tab === 'home') v.innerHTML = viewHome();
+  else if (tab === 'guide') v.innerHTML = viewGuide();
   else if (tab === 'study') v.innerHTML = session ? viewSession() : viewStudyMenu();
   else if (tab === 'audio') v.innerHTML = viewAudio();
   else if (tab === 'stats') v.innerHTML = viewStats();
@@ -187,6 +188,8 @@ function viewHome() {
   const maxN = Math.max(10, ...days.map(d => d.n));
   const wd = ['日', '月', '火', '水', '木', '金', '土'];
   return `
+  ${!S.guideSeen ? `<div class="card" style="border-color:var(--pri)"><div class="spread"><div><h3>📖 はじめての方へ</h3><div class="muted small">アプリの使い方と、1日の勉強の進め方（5分で読めます）</div></div>
+    <button class="btn sm pri" data-act="guide">読む</button></div></div>` : ''}
   ${!S.diag ? `<div class="card banner"><h3>まずは実力診断（24問・約15分）</h3>
     <div class="muted" style="color:inherit">分野ごとの得意・不得意を測ります。正答率が5割に届かない分野は、ITパスポートのレベルから補強するよう案内します。</div>
     <div style="margin-top:10px"><button class="btn pri block" data-act="diag">診断を始める</button></div></div>` : ''}
@@ -625,6 +628,7 @@ function viewSettings() {
     <button class="btn sm" data-act="reset" style="color:var(--ng)">学習記録をすべて消す</button>
   </div>
   <div class="card">
+    <button class="btn block" data-act="guide" style="margin-bottom:12px">📖 使い方・学習ガイドを開く</button>
     <h3>使い方のヒント</h3>
     <div class="muted small">・Safariで開き、共有ボタン →「ホーム画面に追加」でアプリとして使えます。<br>
     ・ホーム画面のアプリから開くと、学習記録が消えにくくなります。<br>
@@ -690,6 +694,7 @@ document.addEventListener('click', e => {
   else if (a === 'quit') { if (session.results.length) { finishSession(); render(); } else go('home'); }
   else if (a === 'home') go('home');
   else if (a === 'go-audio') go('audio');
+  else if (a === 'guide') { if (session && !session.done && !confirm('学習を中断しますか？（ここまでの記録は保存されています）')) return; stopSpeech(); S.guideSeen = true; save(); go('guide'); }
   else if (a === 'speak-card') { const c = curCard(); speakText(c.q + '。' + (c.type === 'term' ? c.a : '正解は、' + c.choices[c.ans] + '。' + (c.exp || ''))); }
   else if (a === 'sp-toggle') { speech.on ? (stopSpeech(), render()) : startSpeech(); }
   else if (a === 'sp-next') skipSpeech(1);
@@ -737,7 +742,14 @@ if ('speechSynthesis' in window) speechSynthesis.addEventListener && speechSynth
 
 /* ========== 起動 ========== */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
+  // 新しい版が届いたら、学習中でなければ自動で切り替える
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    if (session && !session.done) { toast('新しい版があります。学習が終わったらアプリを開き直してください'); return; }
+    location.reload();
+  });
 }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 render();

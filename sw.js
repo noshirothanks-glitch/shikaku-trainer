@@ -1,7 +1,7 @@
 /* オフライン対応。アプリ本体はキャッシュから即表示し、裏で最新版を取得する。 */
-const VERSION = 'shell-v1.0.0';
+const VERSION = 'shell-v1.1.0';
 const AUDIO_CACHE = 'audio-v1';
-const SHELL = ['./', './index.html', './styles.css', './app.js', './data/cards.js', './data/audio.js',
+const SHELL = ['./', './index.html', './styles.css', './app.js', './guide.js', './data/cards.js', './data/audio.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
