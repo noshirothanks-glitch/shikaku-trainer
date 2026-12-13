@@ -1,11 +1,11 @@
 'use strict';
 /* DX資格トレーナー — 忘却曲線(FSRS)にもとづく復習アプリ。データはこの端末内だけに保存する。 */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const LS_KEY = 'shikaku-trainer-v1';
 const DAY = 86400000;
 const ROLLOVER_H = 4; // 朝4時で日付を切り替える
-const AUDIO_CACHE = 'audio-v1';
+const AUDIO_CACHE = 'audio-v2';
 
 /* ========== FSRS(v4.5 既定パラメータ) ========== */
 const W = [0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474, 0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755];
@@ -463,6 +463,7 @@ function viewAudio() {
       ${[1, 1.25, 1.5].map(r => `<button class="chip ${playerRate === r ? 'on' : ''}" data-prate="${r}">${r}倍</button>`).join('')}
       <button class="btn sm" data-act="cache-audio" style="margin-left:auto">⬇ オフライン保存</button>
     </div>
+    ${window.AUDIO_CREDIT ? `<div class="muted small" style="margin-top:8px">音声：${esc(window.AUDIO_CREDIT)}</div>` : ''}
   </div>
   <h2>🗣 自分の復習カードを読み上げ</h2>
   <div class="card">
@@ -561,7 +562,7 @@ function playTrack(i) {
   player.playbackRate = playerRate; player.defaultPlaybackRate = playerRate;
   player.play().catch(() => toast('再生できませんでした'));
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.cat + '（用語の確認）', artist: 'DX資格トレーナー', album: S.settings.examName,
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.cat + '（用語の確認）', artist: window.AUDIO_CREDIT || 'DX資格トレーナー', album: S.settings.examName,
       artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
     navigator.mediaSession.setActionHandler('nexttrack', () => playTrack(Math.min(i + 1, window.AUDIO_TRACKS.length - 1)));
     navigator.mediaSession.setActionHandler('previoustrack', () => playTrack(Math.max(i - 1, 0)));
