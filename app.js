@@ -1,7 +1,7 @@
 'use strict';
 /* DX資格トレーナー — 忘却曲線(FSRS)にもとづく復習アプリ。データはこの端末内だけに保存する。 */
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const LS_KEY = 'shikaku-trainer-v1';
 const DAY = 86400000;
 const ROLLOVER_H = 4; // 朝4時で日付を切り替える
@@ -147,8 +147,9 @@ document.getElementById('tabs').addEventListener('click', e => {
 });
 function go(t) {
   tab = t;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'book' ? 'study' : t)));
   if (t !== 'study') session = null;
+  if (t !== 'book') bookCat = null;
   render();
   window.scrollTo(0, 0);
 }
@@ -157,6 +158,7 @@ function render() {
   const v = $('#view');
   if (tab === 'home') v.innerHTML = viewHome();
   else if (tab === 'guide') v.innerHTML = viewGuide();
+  else if (tab === 'book') v.innerHTML = bookCat ? viewBook(bookCat) : viewBookList();
   else if (tab === 'study') v.innerHTML = session ? viewSession() : viewStudyMenu();
   else if (tab === 'audio') v.innerHTML = viewAudio();
   else if (tab === 'stats') v.innerHTML = viewStats();
@@ -208,7 +210,8 @@ function viewHome() {
       <button class="btn sm" data-act="go-audio" style="margin-top:6px">🎧 音声を開く</button></div></div>
     <div class="plan-step"><div class="t">昼休み</div><div class="b"><b>4択を10問</b><div class="muted">期限が来た問題を優先して出題します。</div>
       <button class="btn sm" data-act="quick" style="margin-top:6px">⚡ 10問だけ解く</button></div></div>
-    <div class="plan-step"><div class="t">夜</div><div class="b"><b>今日の学習（45〜60分）</b><div class="muted">テキストで新しい範囲を読む（30分）→ このアプリで復習と新しいカード（20分）→ 間違いの見直し（10分）。</div></div></div>
+    <div class="plan-step"><div class="t">夜</div><div class="b"><b>今日の学習（45〜60分）</b><div class="muted">テキストか📚要点まとめで新しい範囲を読む（30分）→ このアプリで復習と新しいカード（20分）→ 間違いの見直し（10分）。</div>
+      <button class="btn sm" data-act="book-list" style="margin-top:6px">📚 要点まとめを開く</button></div></div>
     <div class="plan-step"><div class="t">帰りの通勤</div><div class="b"><b>今日覚えたカードを聞く</b><div class="muted">音声の「読み上げ」で「最近覚えたカード」を選びます。</div></div></div>
   </div>
   <div class="kpis">
@@ -229,6 +232,7 @@ function viewStudyMenu() {
   const cats = catsInUse();
   const weakN = weakCards().length;
   return `
+  <button class="card book-entry" data-act="book-list"><span class="ic">📚</span><span><b>要点まとめ（教科書）</b><br><span class="muted small">図解で分野ごとの要点を読む・${(window.TEXTBOOK || []).filter(c => (S.read || {})[c.cat]).length}/${(window.TEXTBOOK || []).length}分野 読了</span></span><span class="muted">›</span></button>
   <h2>学習モード</h2>
   <div class="mode-grid">
     <button class="mode" data-act="daily"><b>📅 今日の学習</b><span>復習 ${dueCards().length}・新しいカード ${Math.min(newLeftToday(), newCards().length)}</span></button>
@@ -244,7 +248,7 @@ function viewStudyMenu() {
     ${selCat ? (() => {
       const d = dueCards(selCat).length, n = newCards(selCat).length;
       return `<div class="muted" style="margin:10px 0">「${esc(selCat)}」復習 ${d}・未学習 ${n}</div>
-      <button class="btn pri block" data-act="cat">この分野を学習する</button>`;
+      <div class="row"><button class="btn pri" style="flex:1" data-act="cat">この分野を学習する</button>${bookFor(selCat) ? `<button class="btn" data-book="${esc(selCat)}">📚 要点</button>` : ''}</div>`;
     })() : '<div class="muted" style="margin-top:8px">分野をタップしてください。期限が来た復習と、未学習のカードを出します。</div>'}
   </div>`;
 }
@@ -387,6 +391,8 @@ function viewSummary() {
   ${extra}
   <div class="card"><h3>分野別</h3>
     ${Object.entries(by).map(([k, v]) => meterRow(k, v.c / v.n, `${v.c}/${v.n}`)).join('')}
+    ${(() => { const weak = Object.entries(by).filter(([k, v]) => v.c / v.n < 0.8 && bookFor(k)).map(([k]) => k);
+      return weak.length ? `<div class="muted small" style="margin-top:10px">間違えた分野の要点を読み直しましょう</div><div class="chips" style="margin-top:6px">${weak.map(k => `<button class="chip" data-book="${esc(k)}">📚 ${esc(k)}</button>`).join('')}</div>` : ''; })()}
   </div>
   <button class="btn pri block" data-act="home">ホームへ戻る</button>`;
 }
@@ -394,6 +400,46 @@ function meterRow(label, ratio, right) {
   const cls = ratio >= 0.8 ? 'ok' : ratio >= 0.5 ? 'warn' : 'ng';
   return `<div class="cat-row"><div class="spread small"><span>${esc(label)}</span><span class="muted">${right}</span></div>
     <div class="meter ${cls}" style="margin-top:4px"><i style="width:${Math.round(ratio * 100)}%"></i></div></div>`;
+}
+
+/* ========== 要点まとめ(教科書) ========== */
+let bookCat = null;
+function bookFor(cat) { return (window.TEXTBOOK || []).find(c => c.cat === cat); }
+function openBook(cat) {
+  if (session && !session.done && !confirm('学習を中断しますか？（ここまでの記録は保存されています）')) return;
+  stopSpeech(); bookCat = cat || null;
+  if (cat) { S.read = S.read || {}; if (!S.read[cat]) { S.read[cat] = today(); save(); } }
+  go('book');
+}
+function viewBookList() {
+  const tb = window.TEXTBOOK || [];
+  const cs = catStats();
+  return `
+  <h2>📚 要点まとめ（教科書）</h2>
+  <div class="muted small" style="margin:0 4px 12px">分野ごとに、図解と「ここだけは覚える」「試験で狙われるところ」「DXの現場では」をまとめています。読んだらその分野のカードで確認しましょう。</div>
+  <div class="book-grid">${tb.map(c => {
+    const st = cs[c.cat] || { seen: 0, total: 0 };
+    const read = (S.read || {})[c.cat];
+    return `<button class="book-item" data-book="${esc(c.cat)}"><span class="ic">${c.icon}</span><b>${esc(c.cat)}</b>
+      <span class="muted small">${read ? '✓ 読了' : '未読'}・カード ${st.seen}/${st.total}</span></button>`;
+  }).join('')}</div>`;
+}
+function viewBook(cat) {
+  const tb = window.TEXTBOOK || [];
+  const i = tb.findIndex(c => c.cat === cat); const c = tb[i];
+  if (!c) return viewBookList();
+  const prev = tb[i - 1], next = tb[i + 1];
+  return `
+  <button class="btn sm" data-act="book-list">‹ 一覧</button>
+  <div class="tb-head"><span class="ic">${c.icon}</span><div><h2 style="margin:0">${esc(c.cat)}</h2><div class="muted small">${esc(c.lead)}</div></div></div>
+  <div class="card tb-toc"><b class="small">目次</b><ol>${c.sections.map((s, k) => `<li><a href="#tb-${k}" data-jump="tb-${k}">${esc(s[0])}</a></li>`).join('')}</ol></div>
+  ${c.sections.map((s, k) => `<section class="card tb" id="tb-${k}"><h3>${k + 1}. ${esc(s[0])}</h3>${s[1]}</section>`).join('')}
+  <section class="card tb">${c.tail}</section>
+  <button class="btn pri block" data-act="book-study">この分野のカードで確認する</button>
+  <div class="spread" style="margin-top:10px">
+    ${prev ? `<button class="btn sm" data-book="${esc(prev.cat)}">‹ ${esc(prev.cat)}</button>` : '<span></span>'}
+    ${next ? `<button class="btn sm" data-book="${esc(next.cat)}">${esc(next.cat)} ›</button>` : '<span></span>'}
+  </div>`;
 }
 
 /* ========== 分析 ========== */
@@ -682,8 +728,10 @@ function importData(file) {
 
 /* ========== イベント ========== */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-g],[data-pick],[data-cat],[data-track],[data-prate]');
+  const t = e.target.closest('[data-act],[data-g],[data-pick],[data-cat],[data-track],[data-prate],[data-book],[data-jump]');
   if (!t || t.disabled) return;
+  if (t.dataset.jump) { e.preventDefault(); const el = document.getElementById(t.dataset.jump); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (t.dataset.book != null) return openBook(t.dataset.book);
   if (t.dataset.g) return answer(Number(t.dataset.g));
   if (t.dataset.pick != null) { session.picked = Number(t.dataset.pick); render(); return; }
   if (t.dataset.cat != null) { selCat = selCat === t.dataset.cat ? null : t.dataset.cat; render(); return; }
@@ -695,6 +743,8 @@ document.addEventListener('click', e => {
   else if (a === 'quit') { if (session.results.length) { finishSession(); render(); } else go('home'); }
   else if (a === 'home') go('home');
   else if (a === 'go-audio') go('audio');
+  else if (a === 'book-list') openBook(null);
+  else if (a === 'book-study') { selCat = bookCat; startSession('cat'); }
   else if (a === 'guide') { if (session && !session.done && !confirm('学習を中断しますか？（ここまでの記録は保存されています）')) return; stopSpeech(); S.guideSeen = true; save(); go('guide'); }
   else if (a === 'speak-card') { const c = curCard(); speakText(c.q + '。' + (c.type === 'term' ? c.a : '正解は、' + c.choices[c.ans] + '。' + (c.exp || ''))); }
   else if (a === 'sp-toggle') { speech.on ? (stopSpeech(), render()) : startSpeech(); }

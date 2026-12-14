@@ -132,3 +132,55 @@ details.guide[open] summary::after{content:'－'}
 .g-phase{border-left:4px solid var(--pri);padding:4px 0 4px 10px;margin:10px 0}
 .g-phase span{float:right;font-size:12px;color:var(--sub)}
 .g-phase p{margin:4px 0 0;font-size:13px}
+
+/* 要点まとめ(教科書) */
+.book-entry{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:var(--ink);border-color:var(--pri)}
+.book-entry .ic{font-size:28px}
+.book-entry > span:nth-child(2){flex:1}
+.book-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.book-item{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;padding:12px;border-radius:14px;
+  border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
+.book-item .ic{font-size:24px}
+.tb-head{display:flex;gap:12px;align-items:center;margin:14px 4px 12px}
+.tb-head .ic{font-size:34px}
+.tb-toc ol{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.9}
+.tb-toc a{text-decoration:none}
+section.tb{font-size:15px;line-height:1.8;scroll-margin-top:70px}
+section.tb h3{font-size:16px;color:var(--pri)}
+section.tb p{margin:8px 0}
+section.tb ul{padding-left:20px;margin:6px 0}
+.tb-f{background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px;line-height:1.7}
+.tb-box{border-radius:12px;padding:12px;margin:10px 0;font-size:14px;line-height:1.7;border-left:4px solid}
+.tb-box > b{display:block;margin-bottom:4px}
+.tb-box ul{margin:0}
+.tb-box.key{border-color:var(--pri);background:var(--soft)}
+.tb-box.exam{border-color:var(--warn);background:var(--warn-bg)}
+.tb-box.dx{border-color:var(--ok);background:var(--ok-bg)}
+.tb-tables{display:grid;grid-template-columns:1fr;gap:6px}
+.tb-tables caption{text-align:left;font-weight:700;font-size:13px;padding:4px 0}
+.tb-fig{margin:12px 0}
+.tb-fig figcaption{font-size:12px;color:var(--sub);text-align:center;margin-top:4px}
+svg.dg{width:100%;height:auto;display:block;font-family:inherit}
+svg.dg rect{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+svg.dg rect.acc{fill:var(--pri);stroke:var(--pri)}
+svg.dg rect.ok{fill:var(--ok-bg);stroke:var(--ok)}
+svg.dg rect.soft2{fill:var(--soft)}
+svg.dg rect.soft3{fill:var(--bg)}
+svg.dg text{fill:var(--ink);font-size:12px;text-anchor:middle;dominant-baseline:central}
+svg.dg text.acc-t{fill:#fff;font-weight:700}
+svg.dg text.ok-t{font-weight:700}
+svg.dg text.acc-c{fill:var(--pri);font-weight:700}
+svg.dg text.mute{fill:var(--sub)}
+svg.dg text.red{fill:var(--ng);font-weight:700}
+svg.dg text.grn{fill:var(--ok);font-weight:700}
+svg.dg line{stroke:var(--sub);stroke-width:1.5}
+svg.dg line.crit{stroke:var(--pri);stroke-width:3.5}
+svg.dg line.dash{stroke-dasharray:4 4;stroke:var(--line)}
+svg.dg line.pv{stroke:var(--pri);stroke-width:2.5}
+svg.dg line.ac{stroke:var(--ng);stroke-width:2.5}
+svg.dg line.ev{stroke:var(--ok);stroke-width:2.5}
+svg.dg .ah{fill:var(--sub)}
+svg.dg circle.nd{fill:var(--card);stroke:var(--sub);stroke-width:1.5}
+svg.dg circle.acc{fill:var(--pri);stroke:var(--pri)}
+svg.dg polygon.dm{fill:var(--soft);stroke:var(--sub)}
+svg.dg polygon.tri{fill:var(--soft);stroke:var(--line)}
