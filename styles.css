@@ -184,3 +184,50 @@ svg.dg circle.nd{fill:var(--card);stroke:var(--sub);stroke-width:1.5}
 svg.dg circle.acc{fill:var(--pri);stroke:var(--pri)}
 svg.dg polygon.dm{fill:var(--soft);stroke:var(--sub)}
 svg.dg polygon.tri{fill:var(--soft);stroke:var(--line)}
+
+/* 要点まとめ：よくある間違い・例題 */
+.tb-box.ng{border-color:var(--ng);background:var(--ng-bg)}
+details.tb-q{border:1px solid var(--line);border-radius:12px;margin:10px 0;background:var(--card);font-size:14px;line-height:1.7}
+details.tb-q summary{list-style:none;cursor:pointer;padding:10px 12px}
+details.tb-q summary::-webkit-details-marker{display:none}
+details.tb-q summary b{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--pri);color:var(--pri-ink);margin-right:4px}
+details.tb-q summary::after{content:'答えを見る ▼';display:block;font-size:12px;color:var(--pri);margin-top:4px}
+details.tb-q[open] summary::after{content:'閉じる ▲'}
+.tb-a{padding:10px 12px;border-top:1px dashed var(--line);background:var(--ok-bg);border-radius:0 0 12px 12px}
+
+/* 学習スケジュール */
+.ok-t{color:var(--ok);font-weight:700} .ng-t{color:var(--ng);font-weight:700}
+svg.gantt{width:100%;height:auto;display:block;font-family:inherit}
+svg.gantt text{font-size:10px;fill:var(--ink);dominant-baseline:central}
+svg.gantt .gt-m{fill:var(--sub);font-size:9px}
+svg.gantt .gt-l{font-size:10px}
+svg.gantt .gt-l.done{fill:var(--ok);font-weight:700}
+svg.gantt .gt-l.late{fill:var(--ng);font-weight:700}
+svg.gantt .gt-l.now{fill:var(--pri);font-weight:700}
+svg.gantt .gt-skip{fill:var(--ok);font-size:9px}
+svg.gantt .gt-in{font-size:8px;fill:var(--sub);text-anchor:middle}
+svg.gantt .gt-lg{font-size:9px;fill:var(--sub)}
+svg.gantt .gt-grid{stroke:var(--line);stroke-width:1}
+svg.gantt .gt-rv{fill:var(--warn-bg);opacity:.7}
+svg.gantt .gt-fn{fill:var(--ng-bg);opacity:.7}
+svg.gantt .gt-bar{fill:var(--soft);stroke:var(--pri);stroke-width:.8}
+svg.gantt .gt-bar.done{stroke:var(--ok)}
+svg.gantt .gt-bar.late{stroke:var(--ng);stroke-width:1.4;fill:var(--ng-bg)}
+svg.gantt .gt-bar.b{stroke:var(--sub);stroke-dasharray:3 2}
+svg.gantt .gt-fill{fill:var(--pri)}
+svg.gantt .gt-fill.done{fill:var(--ok)}
+svg.gantt .gt-fill.late{fill:var(--ng)}
+svg.gantt .gt-fill.b{fill:var(--sub);opacity:.6}
+svg.gantt .gt-ph.rv{fill:var(--warn)}
+svg.gantt .gt-ph.fn{fill:var(--ng)}
+svg.gantt .gt-today{stroke:var(--ng);stroke-width:1.5;stroke-dasharray:3 2}
+.g-phase.rv{border-color:var(--warn)} .g-phase.fn{border-color:var(--ng)}
+.wk-list{padding:4px 14px}
+.wk{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.6}
+.wk:first-child{border-top:0}
+.wk.past{opacity:.55}
+.wk.now{background:var(--soft);margin:0 -14px;padding:10px 14px;border-radius:10px}
+.wk-d{width:76px;flex:none;font-size:12px;color:var(--sub)}
+.wk-b{flex:1}
+.wk-u.done{color:var(--ok)} .wk-u.late{color:var(--ng)}
+.wk-m{font-size:12px;margin-top:4px;color:var(--warn);font-weight:700}

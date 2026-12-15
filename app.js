@@ -1,7 +1,7 @@
 'use strict';
 /* DX資格トレーナー — 忘却曲線(FSRS)にもとづく復習アプリ。データはこの端末内だけに保存する。 */
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const LS_KEY = 'shikaku-trainer-v1';
 const DAY = 86400000;
 const ROLLOVER_H = 4; // 朝4時で日付を切り替える
@@ -72,8 +72,8 @@ function daysUntil(dateStr) {
 /* ========== 状態 ========== */
 const DEFAULTS = {
   settings: { examName: '基本情報技術者試験', examDate: '2027-03-20', newPerDay: 15, retention: 0.9,
-    rate: 1.0, pause: 3, voiceURI: '', includeMcqAudio: true },
-  cards: {}, custom: [], log: {}, diag: null, created: Date.now(),
+    rate: 1.0, pause: 3, voiceURI: '', includeMcqAudio: true, autoPace: true },
+  cards: {}, custom: [], log: {}, diag: null, plan: null, created: Date.now(),
 };
 let S = load();
 function load() {
@@ -111,13 +111,14 @@ function dueCards(cat) {
 function newCards(cat) {
   const byCat = {};
   allCards().forEach(c => { if (!S.cards[c.id] && (!cat || c.cat === cat)) (byCat[c.cat] = byCat[c.cat] || []).push(c.id); });
-  // 分野を順番に回して、偏りなく新しいカードを出す
-  const order = catsInUse().filter(c => byCat[c]);
-  const out = []; let left = true;
-  for (let i = 0; left; i++) { left = false; for (const c of order) { if (byCat[c][i]) { out.push(byCat[c][i]); left = true; } } }
-  return out;
+  // スケジュールで始まっている分野を順番に回して出し、まだ先の分野は計画の順に後ろへ並べる
+  const po = typeof planCatOrder === 'function' && !cat ? planCatOrder() : { started: catsInUse(), later: [] };
+  const rest = Object.keys(byCat).filter(c => !po.started.includes(c) && !po.later.includes(c));
+  const rr = cats => { const order = cats.filter(c => byCat[c]); const o = []; let left = true;
+    for (let i = 0; left; i++) { left = false; for (const c of order) { if (byCat[c][i]) { o.push(byCat[c][i]); left = true; } } } return o; };
+  return rr(po.started).concat(...po.later.filter(c => byCat[c]).map(c => byCat[c]), rr(rest));
 }
-function newLeftToday() { return Math.max(0, S.settings.newPerDay - (S.log[today()] ? S.log[today()].new : 0)); }
+function newLeftToday() { return Math.max(0, newPerDayToday() - (S.log[today()] ? S.log[today()].new : 0)); }
 function streak() {
   let n = 0; let t = Date.now();
   if (!(S.log[dayKey(t)] && S.log[dayKey(t)].n)) t -= DAY; // 今日まだなら昨日から数える
@@ -147,7 +148,7 @@ document.getElementById('tabs').addEventListener('click', e => {
 });
 function go(t) {
   tab = t;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'book' ? 'study' : t)));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'book' ? 'study' : t === 'schedule' ? 'home' : t)));
   if (t !== 'study') session = null;
   if (t !== 'book') bookCat = null;
   render();
@@ -158,6 +159,7 @@ function render() {
   const v = $('#view');
   if (tab === 'home') v.innerHTML = viewHome();
   else if (tab === 'guide') v.innerHTML = viewGuide();
+  else if (tab === 'schedule') v.innerHTML = viewSchedule();
   else if (tab === 'book') v.innerHTML = bookCat ? viewBook(bookCat) : viewBookList();
   else if (tab === 'study') v.innerHTML = session ? viewSession() : viewStudyMenu();
   else if (tab === 'audio') v.innerHTML = viewAudio();
@@ -172,13 +174,17 @@ function updateBadge() {
 
 /* ========== ホーム ========== */
 function phaseInfo() {
-  const d = daysUntil(S.settings.examDate);
-  if (d == null || d < 0) return { name: '計画を立てる', tip: '設定で試験日を決めると、時期に合わせた学習のコツを表示します。' };
-  const w = d / 7;
-  if (w > 8) return { name: 'フェーズ1：全体をつかむ', tip: '新しいカードを毎日こなして、全分野に一度ずつ触れる時期です。夜の学習ではテキストを読む時間を長めに取り、昼休みは問題で確認しましょう。' };
-  if (w > 3) return { name: 'フェーズ2：得点力をつける', tip: '科目B（疑似言語）を毎日1問以上、手で追ってください。分野別の正答率が低いところから集中して取り組みます。' };
-  if (d > 0) return { name: 'フェーズ3：仕上げ', tip: '新しいカードは控えめにして、復習と模試を中心にします。間違えた問題は解説を声に出して読むと定着しやすくなります。' };
-  return { name: '試験当日', tip: '新しいことはやらず、苦手カードを軽く見直すだけにしましょう。' };
+  const p = buildPlan();
+  if (!p) return { name: '計画を立てる', tip: '設定で試験日を決めると、試験までのスケジュールと時期に合わせた学習のコツを表示します。' };
+  const t = todayN(), ph = phaseOf(p, t);
+  if (ph === 'study') {
+    const cur = p.units.find(u => !u.skip && u.s <= t && t < u.e);
+    return { name: '単元学習', tip: `今の単元は「${cur ? cur.cat : '—'}」。夜にテキストか📚要点まとめで読み、その分野のカードで確かめましょう。${t >= p.B.s ? '科目Bは毎日1問、手でトレースを。' : ''}全単元を${md(p.studyEnd - 1)}までに終えるのが目標です。` };
+  }
+  if (ph === 'review') return { name: '総仕上げ', tip: '年度別の過去問を通しで解き、間違えた分野の要点を読み直します。「苦手を克服」と科目B（毎日2問）を中心に。' };
+  if (ph === 'final') return { name: '過去問のみ', tip: '新しい単元・新しいカードは扱いません。過去問を解き、間違えたものだけ見直します。復習カードは通勤の音声で。' };
+  if (ph === 'exam') return { name: '試験当日', tip: '新しいことはやらず、苦手カードを軽く見直すだけにしましょう。' };
+  return { name: '試験後', tip: '試験おつかれさまでした。次の目標と試験日を設定すると、新しい計画を作ります。' };
 }
 function viewHome() {
   const due = dueCards().length, nw = Math.min(newLeftToday(), newCards().length);
@@ -204,6 +210,7 @@ function viewHome() {
     <button class="btn pri block" data-act="daily" ${due + nw === 0 ? 'disabled' : ''}>${due + nw === 0 ? '今日の分は完了です 🎉' : '今日の学習を始める'}</button>
     <div class="muted small" style="margin-top:8px">${esc(ph.tip)}</div>
   </div>
+  ${scheduleCard()}
   <div class="card">
     <h3>1日の流れ</h3>
     <div class="plan-step"><div class="t">朝の通勤</div><div class="b"><b>音声で復習（20〜30分）</b><div class="muted">問題を聞いて3秒で答えを思い出す。思い出す練習が記憶を強くします。</div>
@@ -454,6 +461,7 @@ function viewStats() {
   const totalMs = Object.values(S.log).reduce((a, l) => a + (l.ms || 0), 0);
   const totalN = Object.values(S.log).reduce((a, l) => a + (l.n || 0), 0);
   return `
+  ${scheduleCard()}
   <h2>分野別の状況</h2>
   <div class="card">
     <div class="muted small" style="margin-bottom:6px">バー＝推定記憶率（今テストしたら思い出せる確率の平均）。右＝正答率・学習済み枚数</div>
@@ -649,9 +657,12 @@ function viewSettings() {
     <input type="text" id="setExamName" value="${esc(st.examName)}">
     <label class="f">試験日（予定）</label>
     <input type="date" id="setExamDate" value="${esc(st.examDate)}">
+    <label class="row small" style="margin-top:12px;gap:8px;align-items:flex-start"><input type="checkbox" id="setAuto" ${st.autoPace !== false ? 'checked' : ''} style="margin-top:3px">
+      <span><b>新しいカードの枚数をスケジュールに合わせて自動で決める</b>（おすすめ）<br><span class="muted">今日は ${typeof autoNewTarget === 'function' ? autoNewTarget() : st.newPerDay}枚。今の単元を予定どおり終えられる枚数にします。最後の1週間は0枚です。</span></span></label>
+    <div ${st.autoPace !== false ? 'hidden' : ''}>
     <label class="f">1日に増やす新しいカード：${st.newPerDay}枚</label>
     <input type="range" id="setNew" min="5" max="40" step="1" value="${st.newPerDay}">
-    <div class="muted small">新しいカードを増やすと、数日後の復習も増えます。1日1時間なら10〜20枚が目安です。</div>
+    <div class="muted small">新しいカードを増やすと、数日後の復習も増えます。1日1時間なら10〜20枚が目安です。</div></div>
     <label class="f">目標の記憶率</label>
     <select id="setRet">${[[0.85, '85%（復習少なめ）'], [0.9, '90%（おすすめ）'], [0.95, '95%（試験直前向け・復習多め）']].map(([v, l]) => `<option value="${v}" ${st.retention === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
   </div>
@@ -743,6 +754,10 @@ document.addEventListener('click', e => {
   else if (a === 'quit') { if (session.results.length) { finishSession(); render(); } else go('home'); }
   else if (a === 'home') go('home');
   else if (a === 'go-audio') go('audio');
+  else if (a === 'go-settings') go('settings');
+  else if (a === 'schedule') go('schedule');
+  else if (a === 'plan-cat') { selCat = t.dataset.c; startSession('cat'); }
+  else if (a === 'replan') { if (confirm('今日を開始日にして、まだ終わっていない単元を割り振り直します。よろしいですか？')) { S.plan = null; buildPlan(); render(); toast('計画を引き直しました'); } }
   else if (a === 'book-list') openBook(null);
   else if (a === 'book-study') { selCat = bookCat; startSession('cat'); }
   else if (a === 'guide') { if (session && !session.done && !confirm('学習を中断しますか？（ここまでの記録は保存されています）')) return; stopSpeech(); S.guideSeen = true; save(); go('guide'); }
@@ -765,6 +780,7 @@ document.addEventListener('change', e => {
   if (id === 'setExamName') st.examName = v || DEFAULTS.settings.examName;
   else if (id === 'setExamDate') st.examDate = v;
   else if (id === 'setRet') st.retention = Number(v);
+  else if (id === 'setAuto') st.autoPace = e.target.checked;
   else if (id === 'spSrc') { speech.src = v; if (speech.on) { stopSpeech(); } }
   else if (id === 'spVoice') st.voiceURI = v;
   else if (id === 'spMcq') st.includeMcqAudio = e.target.checked;

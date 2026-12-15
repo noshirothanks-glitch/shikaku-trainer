@@ -2,13 +2,9 @@
 /* 使い方・学習ガイド。app.js の S / esc / daysUntil / DAY を使う。 */
 
 function guideDates() {
-  const ds = S.settings.examDate;
-  if (!ds) return null;
-  const [y, m, d] = ds.split('-').map(Number);
-  const exam = new Date(y, m - 1, d);
-  const f = (dt) => `${dt.getMonth() + 1}/${dt.getDate()}`;
-  const minus = (days) => new Date(exam.getTime() - days * DAY);
-  return { exam: f(exam), p2: f(minus(56)), p3: f(minus(21)) };
+  const p = typeof buildPlan === 'function' ? buildPlan() : null;
+  if (!p) return null;
+  return { exam: md(p.exam), start: md(p.start), studyEnd: md(p.studyEnd - 1), review: md(p.studyEnd), reviewEnd: md(p.finalStart - 1), final: md(p.finalStart), finalEnd: md(p.exam - 1) };
 }
 
 function viewGuide() {
@@ -21,7 +17,8 @@ function viewGuide() {
   ${sec('start', '1. まずやること（最初の1週間）', `
     <ol class="g-steps">
       <li><b>今日：実力診断（24問・約15分）</b><br>ホームの「診断を始める」から。分からない問題は勘で選んでOK。どの分野から手をつけるかを決めるための診断です。</li>
-      <li><b>今日：続けて「今日の学習」</b><br>新しいカードが1日15枚ずつ出てきます。</li>
+      <li><b>今日：続けて「今日の学習」</b><br>新しいカードが、スケジュールの「今の単元」から毎日出てきます（枚数は自動）。</li>
+      <li><b>今日：🗓️ 学習スケジュールを見る</b><br>ホームから開けます。試験日から逆算して、どの週にどの単元をやるか、試験1週間前からは過去問だけ、という計画を自動で作ってあります。</li>
       <li><b>明日の朝：通勤で音声講座を聞く</b><br>「音声」→ 好きな分野の ▶。最初は<b>ネットワーク</b>か<b>セキュリティ</b>がおすすめ。</li>
       <li><b>今週中：テキストを用意する</b><br>『キタミ式イラストIT塾 基本情報技術者』（最新年度版）。図解が多く、ネットワークやアルゴリズムの理解に向いています。</li>
       <li><b>1月中旬以降：受験を申し込む</b><br>基本情報のCBT試験は1月下旬に再開予定。申込が始まったら、すぐに3月の日程を予約します（現行制度は年度末で終わるため、混み合う可能性があります）。</li>
@@ -70,14 +67,15 @@ function viewGuide() {
       <tr><th>分野を選んで学習</th><td>テキストで読んだ章の直後に、その分野だけ確認。</td></tr>
     </table>`)}
 
-  ${sec('plan', '6. 試験までの3つのフェーズ', `
-    ${g ? `<p class="muted small">試験日 ${g.exam} から逆算しています（設定で変更できます）。</p>` : ''}
-    <div class="g-phase"><b>フェーズ1：全体をつかむ</b>${g ? `<span>〜${g.p2}</span>` : ''}
-      <p>テキストを1周しながら、新しいカードを毎日こなす。完璧を目指さず、全分野に一度触れることが目標。</p></div>
-    <div class="g-phase"><b>フェーズ2：得点力をつける</b>${g ? `<span>${g.p2}〜${g.p3}</span>` : ''}
-      <p>科目Bを毎日1問以上。「分析」画面で記憶率が低い分野から集中して取り組む。過去問道場で年度別の演習を始める。</p></div>
-    <div class="g-phase"><b>フェーズ3：仕上げ</b>${g ? `<span>${g.p3}〜試験日</span>` : ''}
-      <p>新しいカードは減らし（設定で1日5枚程度に）、復習と模試を中心に。目標の記憶率を95％にすると復習が増えて仕上げ向きになります。</p></div>`)}
+  ${sec('plan', '6. 試験までのスケジュール（3つの期間）', `
+    ${g ? `<p class="muted small">試験日 ${g.exam} から逆算しています（設定で変更できます）。くわしい予定と進み具合は <b>🗓️ 学習スケジュール</b>（ホーム）で見られます。</p>` : ''}
+    <div class="g-phase"><b>① 単元学習</b>${g ? `<span>${g.start}〜${g.studyEnd}</span>` : ''}
+      <p>基礎理論 → アルゴリズム → コンピュータ構成 → ソフトウェア → ネットワーク → セキュリティ → データベース → 開発技術 → マネジメント → ストラテジ → AI・データ の順に1単元ずつ。試験の3週間前までに全単元を終えます。アルゴリズムの後からは科目Bを毎日1問。</p></div>
+    <div class="g-phase rv"><b>② 総仕上げ</b>${g ? `<span>${g.review}〜${g.reviewEnd}</span>` : ''}
+      <p>過去問道場で年度別に通し演習。間違えた分野の📚要点を読み直し、「苦手を克服」で補強。目標の記憶率を95％にすると復習が増えて仕上げ向きになります。</p></div>
+    <div class="g-phase fn"><b>③ 過去問のみ</b>${g ? `<span>${g.final}〜${g.finalEnd}</span>` : ''}
+      <p>最後の1週間は新しい単元・新しいカードを扱わず、過去問を解いて間違えたものだけ見直します（新しいカードは自動で0枚になります）。</p></div>
+    <p class="muted small">新しいカードの枚数は、今の単元を予定どおり終えられるように毎日自動で決まります（設定で手動にもできます）。遅れが大きくなったら、スケジュール画面の「計画を引き直す」を使ってください。</p>`)}
 
   ${sec('kamokuB', '7. 科目B（プログラムを読む問題）のコツ', `
     <p>科目Bは「プログラムを書く」試験ではなく、<b>「プログラムを読んで、値の変化を追う」</b>試験です。コツは、紙に<b>トレース表</b>（変数の値の変化表）を書くことです。</p>
