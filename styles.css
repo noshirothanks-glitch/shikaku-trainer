@@ -231,3 +231,18 @@ svg.gantt .gt-today{stroke:var(--ng);stroke-width:1.5;stroke-dasharray:3 2}
 .wk-b{flex:1}
 .wk-u.done{color:var(--ok)} .wk-u.late{color:var(--ng)}
 .wk-m{font-size:12px;margin-top:4px;color:var(--warn);font-weight:700}
+/* 単元復習 */
+.urev{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+.urev:first-of-type{margin-top:8px}
+.urev .row{gap:6px;flex:none}
+.wk-r{font-size:12px;margin-top:4px;color:var(--sub)}
+svg.gantt .gt-rv-f{fill:var(--card);stroke:var(--sub);stroke-width:1.2}
+svg.gantt .gt-rv-t{fill:var(--warn);stroke:var(--warn)}
+svg.gantt .gt-rv-d{fill:var(--ok);stroke:var(--ok)}
+svg.gantt .gt-rv-l{fill:var(--ng);stroke:var(--ng)}
+svg.gantt path.fc{fill:none;stroke:var(--pri);stroke-width:2}
+svg.gantt path.fc-no{fill:none;stroke:var(--ng);stroke-width:1.5;stroke-dasharray:4 3}
+svg.gantt .fc-pt{fill:var(--pri)}
+svg.gantt .fc-l{font-size:8px;fill:var(--sub);text-anchor:middle}
+svg.gantt .fc-t{font-size:9px;fill:var(--ng);text-anchor:middle}
+svg.gantt .fc-t2{font-size:9px;fill:var(--pri);text-anchor:middle}

@@ -164,8 +164,14 @@ function ganttSVG(p, cs, t) {
   p.units.forEach((u, i) => {
     const y = TOP + i * RH, us = unitStatus(p, u, cs, t);
     g += `<text class="gt-l ${us.st}" x="2" y="${y + 9}">${esc(u.cat)}</text>`;
-    if (u.skip) { g += `<text class="gt-skip" x="${X0 + 2}" y="${y + 9}">✓ 計画前に学習済み</text>`; return; }
+    if (u.skip) {
+      g += `<text class="gt-skip" x="${X0 + 2}" y="${y + 9}">✓ 計画前に学習済み</text>`;
+      unitReviews(p, u).forEach(r => { g += `<circle class="gt-rv-${r.done ? 'd' : r.n < t ? 'l' : 'f'}" cx="${x(r.n)}" cy="${y + 8.5}" r="2.4"/>`; });
+      return;
+    }
     const w = x(u.e) - x(u.s);
+    unitReviews(p, u).forEach(r => { const st = r.done ? 'd' : r.n < t ? 'l' : r.n === t ? 't' : 'f';
+      g += `<circle class="gt-rv-${st}" cx="${x(r.n) + (X1 - X0) / span / 2}" cy="${y + 8.5}" r="2.4"/>`; });
     g += `<rect class="gt-bar ${us.st}" x="${x(u.s)}" y="${y + 3}" width="${w}" height="11" rx="3"/>`;
     if (us.pr.ratio > 0) g += `<rect class="gt-fill ${us.st}" x="${x(u.s)}" y="${y + 3}" width="${w * Math.min(1, us.pr.ratio)}" height="11" rx="3"/>`;
   });
@@ -193,7 +199,8 @@ function ganttSVG(p, cs, t) {
   g += `<rect class="gt-bar late" x="62" y="${ly - 5}" width="10" height="9" rx="2"/><text class="gt-lg" x="75" y="${ly}">遅れ</text>`;
   g += `<rect class="gt-ph rv" x="106" y="${ly - 5}" width="10" height="9" rx="2"/><text class="gt-lg" x="119" y="${ly}">総仕上げ</text>`;
   g += `<rect class="gt-ph fn" x="166" y="${ly - 5}" width="10" height="9" rx="2"/><text class="gt-lg" x="179" y="${ly}">過去問のみ</text>`;
-  g += `<line class="gt-today" x1="240" y1="${ly - 5}" x2="240" y2="${ly + 4}"/><text class="gt-lg" x="244" y="${ly}">今日</text>`;
+  g += `<line class="gt-today" x1="234" y1="${ly - 5}" x2="234" y2="${ly + 4}"/><text class="gt-lg" x="238" y="${ly}">今日</text>`;
+  g += `<circle class="gt-rv-f" cx="269" cy="${ly}" r="2.4"/><text class="gt-lg" x="274" y="${ly}">単元復習</text>`;
   return `<svg class="gantt" viewBox="0 0 ${W} ${H}" role="img" aria-label="試験までの学習スケジュール">${g}</svg>`;
 }
 
@@ -234,6 +241,10 @@ function viewSchedule() {
   const left = p.exam - t;
   const cur = s.cur, curSt = cur && unitStatus(p, cur, cs, t);
   const target = newPerDayToday();
+  markUnitDone(cs);
+  const dueR = dueUnitReviews(p, t);
+  const nextR = allUnitReviews(p).filter(r => !r.done && r.n > t).sort((a, b) => a.n - b.n)[0];
+  const revAll = allUnitReviews(p), revDone = revAll.filter(r => r.done).length, revPast = revAll.filter(r => r.n <= t).length;
   // 週ごとの予定（月曜はじまり）
   const ms = milestones(p);
   const wk0 = p.start - ((new Date(p.start * DAY).getUTCDay() + 6) % 7);
@@ -243,7 +254,8 @@ function viewSchedule() {
     const us = p.units.filter(u => !u.skip && u.s <= we && u.e > w && u.s < p.studyEnd);
     const phs = [...new Set([w, we].map(n => phaseOf(p, clamp(n, p.start, p.exam))))];
     const m = ms.filter(x => x.n >= w && x.n <= we);
-    weeks.push({ w, we, us, phs, m, bOn: p.B.s <= we });
+    const rv = allUnitReviews(p).filter(r => r.n >= w && r.n <= we).sort((a, b) => a.n - b.n);
+    weeks.push({ w, we, us, phs, m, rv, bOn: p.B.s <= we });
   }
   const weekRow = k => {
     const nowW = t >= k.w && t <= k.we, past = k.we < t;
@@ -252,6 +264,7 @@ function viewSchedule() {
     const sub = k.us.length ? k.us.map(u => esc(u.hint)).join('／') : '';
     return `<div class="wk${nowW ? ' now' : ''}${past ? ' past' : ''}"><div class="wk-d">${md(Math.max(k.w, p.start))}〜${md(Math.min(k.we, p.exam))}${nowW ? '<br><span class="pill">今週</span>' : ''}</div>
       <div class="wk-b">${body}${k.bOn && k.phs.includes('study') ? ' <span class="pill">科目B</span>' : ''}${sub ? `<div class="muted small">${sub}</div>` : ''}
+      ${k.rv.length ? `<div class="wk-r">🔁 単元復習：${k.rv.map(r => `<span class="${r.done ? 'ok-t' : r.n < t ? 'ng-t' : ''}">${md(r.n)} ${esc(r.cat)}${r.done ? '✓' : ''}</span>`).join('・')}</div>` : ''}
       ${k.m.map(x => `<div class="wk-m">${x.ic} ${mdw(x.n)} ${esc(x.t)}</div>`).join('')}</div></div>`;
   };
   return `
@@ -270,16 +283,29 @@ function viewSchedule() {
     <div class="small" style="margin-top:10px">全体：${s.actual}/${s.total}枚 学習済み ${s.ph === 'study' ? `（${s.diff >= 0 ? `<span class="ok-t">予定より${s.diff}枚先行</span>` : `<span class="ng-t">予定より${-s.diff}枚遅れ</span>`}）` : ''}</div>
   </div>
   <div class="card">
+    <div class="spread"><h3>🔁 単元の復習</h3><span class="muted small">済み ${revDone}/${revPast}回（これまでの予定分）</span></div>
+    ${dueR.length ? dueR.map(r => urevItem(r, t)).join('') : `<div class="muted small" style="margin-top:4px">今日の単元復習はありません。${nextR ? `次は ${mdw(nextR.n)}「${esc(nextR.cat)}」（修了の${UREV_LABEL[nextR.off]}）` : ''}</div>`}
+  </div>
+  <div class="card">
     <h3>全体の計画</h3>
     ${ganttSVG(p, cs, t)}
-    <div class="muted small" style="margin-top:6px">バーの濃い部分が学習済みのカードの割合です。カードの9割以上を学習すると「完了」になります。</div>
+    <div class="muted small" style="margin-top:6px">バーの濃い部分が学習済みのカードの割合です。カードの9割以上を学習すると「完了」になります。右に並ぶ●が単元復習の日（緑＝済み・赤＝遅れ）。</div>
+  </div>
+  <div class="card">
+    <h3>復習は2段構え（忘却曲線への対策）</h3>
+    ${forgettingSVG()}
+    <table class="g-table" style="margin-top:8px">
+      <tr><th>カードの復習<br><span class="muted small">毎日</span></th><td>「今日の学習」で、1枚ずつ忘れかける頃に自動で出題（FSRS）。細かい知識を保つ。</td></tr>
+      <tr><th>単元の復習<br><span class="muted small">約10分</span></th><td>単元を終えた<b>翌日・3日後・1週間後・2週間後・1か月後・2か月後</b>に、その単元の弱いカード${UREV_N}問＋📌「ここだけは覚える」を読み直す。分野のつながりを保つ。</td></tr>
+    </table>
+    <div class="muted small">単元を予定より早く終えたら、その日から数え直します。最後の1週間（過去問のみ）には単元復習を入れません。</div>
   </div>
   <div class="card">
     <h3>3つの期間</h3>
     <div class="g-phase"><b>① 単元学習</b><span>${md(p.start)}〜${md(p.studyEnd - 1)}</span>
-      <p>上の順番で1単元ずつ。夜にテキストか📚要点まとめを読み（30分）、その単元のカードで確かめる（20分）。アルゴリズムが終わったら科目Bを毎日1問。</p></div>
+      <p>上の順番で1単元ずつ。夜にテキストか📚要点まとめを読み（30分）、その単元のカードで確かめる（20分）。終えた単元は🔁単元復習（1日1〜2単元・各10分）。アルゴリズムが終わったら科目Bを毎日1問。</p></div>
     <div class="g-phase rv"><b>② 総仕上げ</b><span>${md(p.studyEnd)}〜${md(p.finalStart - 1)}</span>
-      <p>過去問道場で年度別に通し演習（科目A 60問を90分で）。間違えた分野の要点を読み直し、「苦手を克服」で補強。科目Bは毎日2問。</p></div>
+      <p>過去問道場で年度別に通し演習（科目A 60問を90分で）。間違えた分野の要点を読み直し、「苦手を克服」で補強。科目Bは毎日2問。単元復習（1か月後・2か月後の分）も続けます。</p></div>
     <div class="g-phase fn"><b>③ 過去問のみ</b><span>${md(p.finalStart)}〜${md(p.exam - 1)}</span>
       <p>新しい単元・新しいカードは扱いません。過去問と科目Bの公開問題を解き、間違えたものだけ見直す。復習カードは通勤の音声で。</p></div>
   </div>
@@ -290,4 +316,85 @@ function viewSchedule() {
     <div class="muted small">遅れが大きくなったときや、試験日を変えたときは計画を引き直せます。学習済みの単元は除いて、今日から残りの単元を割り振り直します（試験日を変えると自動で引き直します）。</div>
     <button class="btn sm" data-act="replan" style="margin-top:8px">🔄 今日から計画を引き直す</button>
   </div>`;
+}
+
+/* ---- 単元の復習（忘却曲線に合わせて、単元を終えた後に間隔を空けて復習する） ---- */
+const UNIT_REVIEW_OFFSETS = [1, 3, 7, 14, 30, 60];
+const UREV_LABEL = { 1: '翌日', 3: '3日後', 7: '1週間後', 14: '2週間後', 30: '1か月後', 60: '2か月後' };
+const UREV_N = 10;
+// 単元のカードを9割学習した日を記録する（復習の起点になる）
+function markUnitDone(cs) {
+  cs = cs || catStats(); S.unitDone = S.unitDone || {};
+  let ch = false;
+  PLAN_UNITS.forEach(([c]) => { if (!S.unitDone[c] && unitProgress(cs, c).ratio >= 0.9) { S.unitDone[c] = today(); ch = true; } });
+  if (ch) save();
+}
+// 単元の復習日：実際に終えた日（まだなら予定の最終日）から 1・3・7・14・30・60日後。最後の1週間（過去問のみ）には入れない
+function unitReviews(p, u) {
+  const doneDay = S.unitDone && S.unitDone[u.cat];
+  const base = doneDay ? dnum(doneDay) : u.skip ? p.start - 1 : u.e - 1;
+  const rec = (S.urev && S.urev[u.cat]) || {};
+  return UNIT_REVIEW_OFFSETS.map((off, i) => ({ cat: u.cat, i, off, n: base + off, done: rec[i] || null }))
+    .filter(r => r.n >= p.start && r.n < p.finalStart);
+}
+function allUnitReviews(p) { return p.units.flatMap(u => unitReviews(p, u)); }
+// 今日やる単元復習（期限を過ぎたものも含む）。同じ単元の分は1回の復習でまとめて済ませる
+function dueUnitReviews(p, t) {
+  if (!p) return [];
+  const by = {};
+  allUnitReviews(p).filter(r => !r.done && r.n <= t).forEach(r => {
+    const o = by[r.cat] = by[r.cat] || { cat: r.cat, off: r.off, n: r.n, late: false };
+    if (r.n > o.n) { o.off = r.off; o.n = r.n; }
+    if (r.n < t) o.late = true;
+  });
+  return Object.values(by).map(o => Object.assign(o, { late: o.late && o.n < t }));
+}
+function markUnitReviewed(cat) {
+  const p = buildPlan(); if (!p) return null;
+  const u = p.units.find(x => x.cat === cat); if (!u) return null;
+  const t = todayN();
+  S.urev = S.urev || {}; S.urev[cat] = S.urev[cat] || {};
+  let n = 0;
+  unitReviews(p, u).forEach(r => { if (!r.done && r.n <= t) { S.urev[cat][r.i] = today(); n++; } });
+  save();
+  const next = unitReviews(p, u).find(r => !r.done && r.n > t);
+  return { n, next };
+}
+function urevItem(r, t) {
+  const tag = r.late ? `<span class="ng-t">遅れ</span>` : '';
+  return `<div class="urev"><div><b>${esc(r.cat)}</b> <span class="muted small">修了の${UREV_LABEL[r.off]}</span> ${tag}</div>
+    <div class="row"><button class="btn sm" data-book="${esc(r.cat)}">📌 要点</button><button class="btn sm pri" data-act="urev" data-c="${esc(r.cat)}">🔁 ${UREV_N}問</button></div></div>`;
+}
+// ホームに出すカード（今日やる単元復習があるときだけ）
+function unitReviewCard() {
+  const p = buildPlan(); if (!p) return '';
+  const t = todayN(), due = dueUnitReviews(p, t);
+  if (!due.length) return '';
+  return `<div class="card" style="border-color:var(--warn)"><div class="spread"><h3>🔁 今日の単元復習</h3><span class="pill">${due.length}単元・約${due.length * 8}分</span></div>
+    <div class="muted small">忘れかけたタイミングで単元全体を見直します。「📌 要点」で『ここだけは覚える』を読み、弱いカード${UREV_N}問で確かめます。</div>
+    ${due.map(r => urevItem(r, t)).join('')}</div>`;
+}
+// 忘却曲線と復習の図（復習するたびに忘れ方がゆっくりになる）
+function forgettingSVG() {
+  // 横軸は平方根の目盛り（最初の数日の様子を見やすくするため）
+  const W = 340, H = 134, X0 = 34, X1 = 326, Y0 = 14, Y1 = 104, T = 64;
+  const x = d => X0 + Math.sqrt(d / T) * (X1 - X0), y = r => Y1 - r * (Y1 - Y0);
+  const revs = [0].concat(UNIT_REVIEW_OFFSETS);
+  const Ss = [3, 7, 15, 30, 60, 120, 240]; // 復習のたびに記憶の安定度が上がる（イメージ）
+  const R = (d, S) => Math.exp(-d / S);
+  let path = '', noRev = '';
+  revs.forEach((r0, k) => {
+    const r1 = k + 1 < revs.length ? revs[k + 1] : T;
+    for (let d = r0; d <= r1 + 1e-9; d += 0.1) path += `${!path ? 'M' : 'L'}${x(d).toFixed(1)},${y(R(d - r0, Ss[k])).toFixed(1)} `;
+    if (k + 1 < revs.length) path += `L${x(r1).toFixed(1)},${y(1).toFixed(1)} `; // 復習で思い出して元に戻る
+  });
+  for (let d = 0; d <= T; d += 0.2) noRev += `${d ? 'L' : 'M'}${x(d).toFixed(1)},${y(R(d, Ss[0])).toFixed(1)} `;
+  let g = `<line class="gt-grid" x1="${X0}" y1="${Y1}" x2="${X1}" y2="${Y1}"/><line class="gt-grid" x1="${X0}" y1="${Y0}" x2="${X0}" y2="${Y1}"/>`;
+  g += `<text class="gt-m" x="0" y="${Y0}">100%</text><text class="gt-m" x="14" y="${Y1}">0%</text><text class="gt-m" x="0" y="${(Y0 + Y1) / 2}">記憶</text>`;
+  g += `<path class="fc-no" d="${noRev}"/><path class="fc" d="${path}"/>`;
+  UNIT_REVIEW_OFFSETS.forEach(o => { g += `<circle class="fc-pt" cx="${x(o)}" cy="${y(1)}" r="3"/><text class="fc-l" x="${x(o)}" y="${Y1 + 10}">${o}日</text>`; });
+  g += `<text class="fc-l" x="${X0}" y="${Y1 + 10}">修了</text><text class="fc-l" x="${(X0 + X1) / 2}" y="${Y1 + 23}">単元を終えてからの日数　●＝単元復習</text>`;
+  g += `<text class="fc-t" x="${x(20)}" y="${y(0.1)}">復習しないと忘れていく</text>`;
+  g += `<text class="fc-t2" x="${x(30)}" y="${y(0.55)}">復習するたびに忘れにくくなる</text>`;
+  return `<svg class="gantt" viewBox="0 0 ${W} ${H}" role="img" aria-label="忘却曲線と単元復習のタイミング">${g}</svg>`;
 }

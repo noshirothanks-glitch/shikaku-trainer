@@ -1,7 +1,7 @@
 'use strict';
 /* DX資格トレーナー — 忘却曲線(FSRS)にもとづく復習アプリ。データはこの端末内だけに保存する。 */
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const LS_KEY = 'shikaku-trainer-v1';
 const DAY = 86400000;
 const ROLLOVER_H = 4; // 朝4時で日付を切り替える
@@ -73,7 +73,7 @@ function daysUntil(dateStr) {
 const DEFAULTS = {
   settings: { examName: '基本情報技術者試験', examDate: '2027-03-20', newPerDay: 15, retention: 0.9,
     rate: 1.0, pause: 3, voiceURI: '', includeMcqAudio: true, autoPace: true },
-  cards: {}, custom: [], log: {}, diag: null, plan: null, created: Date.now(),
+  cards: {}, custom: [], log: {}, diag: null, plan: null, unitDone: {}, urev: {}, created: Date.now(),
 };
 let S = load();
 function load() {
@@ -179,7 +179,8 @@ function phaseInfo() {
   const t = todayN(), ph = phaseOf(p, t);
   if (ph === 'study') {
     const cur = p.units.find(u => !u.skip && u.s <= t && t < u.e);
-    return { name: '単元学習', tip: `今の単元は「${cur ? cur.cat : '—'}」。夜にテキストか📚要点まとめで読み、その分野のカードで確かめましょう。${t >= p.B.s ? '科目Bは毎日1問、手でトレースを。' : ''}全単元を${md(p.studyEnd - 1)}までに終えるのが目標です。` };
+    const dr = dueUnitReviews(p, t);
+    return { name: '単元学習', tip: `${dr.length ? `今日は単元復習が${dr.length}つ（${dr.map(r => r.cat).join('・')}）あります。` : ''}今の単元は「${cur ? cur.cat : '—'}」。夜にテキストか📚要点まとめで読み、その分野のカードで確かめましょう。${t >= p.B.s ? '科目Bは毎日1問、手でトレースを。' : ''}全単元を${md(p.studyEnd - 1)}までに終えるのが目標です。` };
   }
   if (ph === 'review') return { name: '総仕上げ', tip: '年度別の過去問を通しで解き、間違えた分野の要点を読み直します。「苦手を克服」と科目B（毎日2問）を中心に。' };
   if (ph === 'final') return { name: '過去問のみ', tip: '新しい単元・新しいカードは扱いません。過去問を解き、間違えたものだけ見直します。復習カードは通勤の音声で。' };
@@ -210,6 +211,7 @@ function viewHome() {
     <button class="btn pri block" data-act="daily" ${due + nw === 0 ? 'disabled' : ''}>${due + nw === 0 ? '今日の分は完了です 🎉' : '今日の学習を始める'}</button>
     <div class="muted small" style="margin-top:8px">${esc(ph.tip)}</div>
   </div>
+  ${unitReviewCard()}
   ${scheduleCard()}
   <div class="card">
     <h3>1日の流れ</h3>
@@ -243,6 +245,8 @@ function viewStudyMenu() {
   <h2>学習モード</h2>
   <div class="mode-grid">
     <button class="mode" data-act="daily"><b>📅 今日の学習</b><span>復習 ${dueCards().length}・新しいカード ${Math.min(newLeftToday(), newCards().length)}</span></button>
+    ${(() => { const p = buildPlan(), d = p ? dueUnitReviews(p, todayN()) : [];
+      return `<button class="mode" data-act="urev-next" ${d.length ? '' : 'disabled'}><b>🔁 単元復習</b><span>${d.length ? '今日 ' + d.map(r => esc(r.cat)).join('・') : '今日はなし'}</span></button>`; })()}
     <button class="mode" data-act="quick"><b>⚡ 10問だけ</b><span>昼休み用の4択</span></button>
     <button class="mode" data-act="mock"><b>📝 模試（30問）</b><span>全分野からランダム</span></button>
     <button class="mode" data-act="weak" ${weakN ? '' : 'disabled'}><b>💪 苦手を克服</b><span>${weakN ? weakN + '枚' : 'まだありません'}</span></button>
@@ -283,6 +287,13 @@ function startSession(kind) {
     }
     if (kind === 'cat' && !ids.length) ids = shuffle(allCards().filter(c => c.cat === cat).map(c => c.id)).slice(0, 15);
     title = cat ? cat : '今日の学習';
+  } else if (kind === 'unitrev') {
+    // 単元復習：その単元で学習済みのカードのうち、記憶が弱っているものから出す
+    const now = Date.now();
+    const rs = allCards().filter(c => c.cat === selCat && S.cards[c.id]).map(c => {
+      const st = S.cards[c.id]; return [c.id, st.s ? retrievability(Math.max(0, (now - st.last) / DAY), st.s) : 0];
+    }).sort((a, b) => a[1] - b[1]);
+    ids = shuffle(rs.slice(0, UREV_N).map(x => x[0])); title = `${selCat}・単元復習`;
   } else if (kind === 'quick') {
     const dueM = dueCards().filter(id => m[id].type === 'mcq');
     const rest = shuffle(allCards().filter(c => c.type === 'mcq' && !dueM.includes(c.id)).map(c => c.id));
@@ -299,7 +310,7 @@ function startSession(kind) {
     ids = shuffle(Object.values(byCat).flatMap(a => a.slice(0, 2))); title = '実力診断';
   }
   if (!ids.length) { toast('出題できるカードがありません'); return; }
-  session = { kind, title, queue: ids, idx: 0, results: [], requeued: {}, t0: Date.now(), shown: Date.now(), revealed: false, picked: null, order: null };
+  session = { kind, cat: selCat, title, queue: ids, idx: 0, results: [], requeued: {}, t0: Date.now(), shown: Date.now(), revealed: false, picked: null, order: null };
   tab = 'study';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === 'study'));
   prepCurrent(); render(); window.scrollTo(0, 0);
@@ -366,6 +377,8 @@ function answer(g) {
 }
 function finishSession() {
   session.done = true;
+  markUnitDone();
+  if (session.kind === 'unitrev') session.urev = markUnitReviewed(session.cat);
   if (session.kind === 'diag') {
     const by = {};
     session.results.forEach(r => { by[r.cat] = by[r.cat] || { n: 0, c: 0 }; by[r.cat].n++; if (r.ok) by[r.cat].c++; });
@@ -388,6 +401,11 @@ function viewSummary() {
       ${pct >= 60 ? '<p>基礎はできています。<b>基本情報技術者試験に直接向かいましょう。</b></p>' : '<p>基礎の用語から固めると近道です。最初の2〜3週間は、新しいカードを1日20枚に増やすのもおすすめです。</p>'}
       ${weak.length ? `<p>正答率が5割未満の分野：<b>${weak.map(esc).join('、')}</b><br><span class="muted">これらの分野は、テキストのITパスポートレベルの章（入門の解説）から読み始めてください。</span></p>` : '<p class="muted">5割を下回る分野はありませんでした。</p>'}
     </div>`;
+  }
+  if (session.kind === 'unitrev' && session.urev) {
+    const nx = session.urev.next;
+    extra += `<div class="card"><h3>🔁 単元復習を記録しました</h3><div class="muted small">${nx ? `次の「${esc(session.cat)}」の単元復習は ${mdw(nx.n)}（修了の${UREV_LABEL[nx.off]}）です。間隔が少しずつ空いていきます。` : 'この単元の単元復習は、試験までの予定分がすべて終わりました。'}</div>
+      ${bookFor(session.cat) ? `<button class="btn sm" data-book="${esc(session.cat)}" style="margin-top:8px">📌 要点（ここだけは覚える）を読む</button>` : ''}</div>`;
   }
   return `
   <div class="card center">
@@ -756,6 +774,13 @@ document.addEventListener('click', e => {
   else if (a === 'go-audio') go('audio');
   else if (a === 'go-settings') go('settings');
   else if (a === 'schedule') go('schedule');
+  else if (a === 'urev' || a === 'urev-next') {
+    const p = buildPlan(), d = p ? dueUnitReviews(p, todayN()) : [];
+    const c = a === 'urev' ? t.dataset.c : d.length ? d[0].cat : null; if (!c) return;
+    selCat = c;
+    if (!allCards().some(x => x.cat === c && S.cards[x.id])) { toast('まだこの単元のカードを学習していません。先に単元を学習します'); startSession('cat'); }
+    else startSession('unitrev');
+  }
   else if (a === 'plan-cat') { selCat = t.dataset.c; startSession('cat'); }
   else if (a === 'replan') { if (confirm('今日を開始日にして、まだ終わっていない単元を割り振り直します。よろしいですか？')) { S.plan = null; buildPlan(); render(); toast('計画を引き直しました'); } }
   else if (a === 'book-list') openBook(null);

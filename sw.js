@@ -1,5 +1,5 @@
 /* オフライン対応。アプリ本体はキャッシュから即表示し、裏で最新版を取得する。 */
-const VERSION = 'shell-v1.4.0';
+const VERSION = 'shell-v1.5.0';
 const AUDIO_CACHE = 'audio-v2';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './guide.js', './schedule.js', './data/cards.js', './data/audio.js', './data/textbook.js', './data/textbook2.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
